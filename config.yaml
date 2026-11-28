@@ -1,0 +1,72 @@
+# ============================================================================
+# Project configuration — adapted from MMNN_STS/config.yaml
+# (reference code lives at ../reference/MMNN_STS/config.yaml)
+# ============================================================================
+
+Data:
+  # --- clinical (tabular) data: one row per patient, keyed by uid_column ---
+  data_loc: 'path/to/clinical.csv'          # patient-level clinical variables
+  # --- nodule manifest & imaging: one row per micronodule (linked to uid_column) ---
+  # NOTE: progression labels are NODULE-level (one patient may have multiple micronodules
+  # with different outcomes), whereas train/val/test splits remain PATIENT-level.
+  key_loc: 'path/to/nodule_manifest.csv'    # maps nodule_id -> patient MRN, timepoints, and nodule label
+  uid_column: 'MRN'                         # patient identifier column shared across clinical & nodule tables
+  label_column: 'progression'               # nodule-level binary outcome column (0/1)
+  image_loc: 'path/to/ct_nodule_crops/'     # folder of nodule ROI crops, one per timepoint
+  # --- train / val / test splits (patient-level, to prevent leakage) ---
+  train_uid_location: './split/train_uids.txt'  # one patient UID per line
+  val_uid_location:   './split/val_uids.txt'
+  test_uid_location:  './split/test_uids.txt'
+
+ImageModel:
+  encoder: 'foundation_model'   # options: foundation_model | densenet3d | resnet3d
+  foundation_model: 'tangerine' # used if encoder == foundation_model; options: tangerine | uclif | merlin
+  freeze: true                  # freeze the backbone, train only the head (label-efficient)
+  roi_size_mm: [48, 48, 48]     # physical size (mm) of the nodule crop fed to the encoder
+  in_channels: 1
+  spatial_dims: 3
+
+ClinicalModel:
+  feature_channels: 12          # output embedding size of ClinicalMLP.features (input width is determined after one-hot encoding)
+  # Categorical columns are one-hot encoded. This list is the MMNN_STS PRE_OP_PREDICTORS.
+  categorical:
+    - Sex
+    - Location3
+    - Diagnosis
+    - Chemo (Neoadjuvant)
+    - RT Type
+  numeric:
+    - Age
+    - TumorSize
+    - TumorVolume (cm^3)
+    - TumorGrade
+  binary:
+    - TumorDepth   # 1 = deep to fascia, 0 = superficial
+    - Metsatpresentation
+
+Temporal:
+  strategy: 'two_timepoint'     # options: variable_length (Option a / Strategy 1) | two_timepoint (Option b / Strategy 2) | single_timepoint (fallback / baseline status)
+  time_encoding: 'learned_delta'  # how to encode the time delta between scans
+  aggregator: 'attention'       # options: attention | transformer | mlp | mamba
+
+Fusion:
+  method: 'concat'              # options: concat | gated | attention
+  num_features: 128             # common dimension each modality is projected to
+  gradient_blending: false      # use GradientBlender (from MMNN_STS) to balance modalities
+
+Targets:
+  num_classes: 2                # number of labels: no-progression / progression
+  num_outputs: 1                # binary task -> 1 output logit (sigmoid + focal/BCE)
+                                # use 2 or more only with a softmax / multiclass loss
+  binary: 'progression'         # primary binary endpoint (Candidate Label A): progression within horizon
+  auxiliary_baseline: 'metastasis_now'  # optional baseline endpoint (Candidate Label B): already metastatic at t0
+  time_to_event: 'time_to_progression'  # survival endpoint (optional)
+  horizon_months: [6, 12, 24]   # candidate follow-up windows to test
+
+Hyperparameters:
+  epochs: 50
+  learning_rate: 0.0001
+  batch_size: 8
+  seed: 42
+  num_gpus: 1
+  model_weights: 'checkpoints/best_model.pth'
