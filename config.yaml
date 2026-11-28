@@ -1,0 +1,69 @@
+# ============================================================================
+# Project configuration — adapted from MMNN_STS/config.yaml
+# (reference code lives at ../reference/MMNN_STS/config.yaml)
+# ============================================================================
+
+Data:
+  # --- clinical (tabular) data ---
+  data_loc: 'path/to/clinical.csv'          # clinical variables, one row per patient
+  key_loc: 'path/to/patient_key.csv'        # maps CT UIDs <-> clinical patient IDs
+  uid_column: 'MRN'                         # column in the clinical csv holding the patient ID
+  label_column: 'progression'               # column holding the binary label (0/1)
+  # --- imaging ---
+  image_loc: 'path/to/ct_nodule_crops/'     # folder of nodule ROI crops, one per timepoint
+  # --- train / val / test splits (patient-level, to prevent leakage) ---
+  train_uid_location: './split/train_uids.txt'  # one patient UID per line
+  val_uid_location:   './split/val_uids.txt'
+  test_uid_location:  './split/test_uids.txt'
+
+ImageModel:
+  encoder: 'foundation_model'   # options: foundation_model | densenet3d | resnet3d
+  foundation_model: 'tangerine' # used if encoder == foundation_model; options: tangerine | uclif | merlin
+  freeze: true                  # freeze the backbone, train only the head (label-efficient)
+  roi_size_mm: [48, 48, 48]     # physical size (mm) of the nodule crop fed to the encoder
+  in_channels: 1
+  spatial_dims: 3
+
+ClinicalModel:
+  feature_channels: 12          # size of the clinical feature vector
+  # Categorical columns are one-hot encoded. This list is the MMNN_STS PRE_OP_PREDICTORS.
+  categorical:
+    - Sex
+    - Location3
+    - Diagnosis
+    - Chemo (Neoadjuvant)
+    - RT Type
+  numeric:
+    - Age
+    - TumorSize
+    - TumorVolume (cm^3)
+    - TumorGrade
+  binary:
+    - TumorDepth   # 1 = deep to fascia, 0 = superficial
+    - Metsatpresentation
+
+Temporal:
+  strategy: 'two_timepoint'     # options: two_timepoint (Strategy 2) | variable_length (Strategy 1)
+  time_encoding: 'learned_delta'  # how to encode the time delta between scans
+  aggregator: 'attention'       # options: attention | transformer | mlp | mamba
+
+Fusion:
+  method: 'concat'              # options: concat | gated | attention
+  num_features: 128             # common dimension each modality is projected to
+  gradient_blending: false      # use GradientBlender (from MMNN_STS) to balance modalities
+
+Targets:
+  num_classes: 2                # number of labels: no-progression / progression
+  num_outputs: 1                # binary task -> 1 output logit (sigmoid + focal/BCE)
+                                # use 2 or more only with a softmax / multiclass loss
+  binary: 'progression'         # binary endpoint: progression within the horizon
+  time_to_event: 'time_to_progression'  # survival endpoint (optional)
+  horizon_months: [6, 12, 24]   # candidate follow-up windows to test
+
+Hyperparameters:
+  epochs: 50
+  learning_rate: 0.0001
+  batch_size: 8
+  seed: 42
+  num_gpus: 1
+  model_weights: 'models/best_model.pth'

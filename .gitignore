@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Patient imaging & data (never commit).
+# NOTE: `data/` is ALSO the Python package (data/constants.py, data/datasets.py),
+# so do NOT ignore the whole folder. Put patient data (images AND csv/npy tables)
+# inside data/raw/ / data/processed/ / etc., which are ignored below. Only
+# unambiguous medical-image file types are ignored globally.
+data/raw/
+data/processed/
+data/external/
+data/interim/
+*.dcm
+*.nii
+*.nii.gz
+*.mha
+*.mhd
+*.nrrd
+
+# Model weights / checkpoints
+*.pth
+*.pt
+*.ckpt
+*.h5
+*.onnx
+checkpoints/
+runs/
+
+# Logs / temp
+*.log
+.DS_Store
+
+# Internal working sheet (kept outside the repo)
+docs/data_inventory_checklist.xlsx
+data_inventory_checklist.xlsx
